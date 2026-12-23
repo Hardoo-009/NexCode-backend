@@ -11,12 +11,17 @@ const getJudge0Headers = () => {
 };
 
 const getLanguageById = (lang) => {
+  const normalized = String(lang || '')
+    .trim()
+    .toLowerCase();
   const language = {
     cpp: 54,
+    'c++': 54,
     java: 62,
     javascript: 102,
+    js: 102,
   };
-  return language[lang.toLowerCase()];
+  return language[normalized];
 };
 
 const toBase64 = (value) => {
