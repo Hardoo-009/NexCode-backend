@@ -58,24 +58,36 @@ const submitCode = async (req, res) => {
     let memory = 0; // max of the memory required
     let status = 'accepted';
     let errorMessage = null;
+    //console.error(testResults);
+    console.table(
+      testResults.map((test, i) => ({
+        case: i + 1,
+        input: problem.hiddenTestCases[i].input,
+        expected: problem.hiddenTestCases[i].output,
+        actual: test.stdout,
+        status: test.status?.description,
+      })),
+    );
 
-    console.log(testResults);
     for (const test of testResults) {
-      console.log(test.status_id);
       if (test.status_id === 3) {
         testCasesPassed++;
         runtime += parseFloat(test.time || 0);
         memory = Math.max(memory, Number(test.memory || 0));
       } else {
         if (test.status_id === 4) {
-          status = 'error';
-          errorMessage = test.stderr;
-        } else {
           status = 'wrong';
+          errorMessage = 'Wrong Answer';
+        } else {
+          status = 'error';
           errorMessage =
-            test.stderr || test.compile_output || test.stdout || 'Wrong Answer';
+            test.compile_output ||
+            test.stderr ||
+            test.message ||
+            test.status?.description ||
+            'Execution Error';
         }
-        break; // if the verdict is not accepted then just break out , no need to check further
+        break;
       }
     }
 
@@ -89,7 +101,10 @@ const submitCode = async (req, res) => {
 
     // we have to put in our user model the problem he just solved , if it is not present already
     // req.user = await User.findById(id) --> done before in middleware
-    if (!req.user.problemSolved.includes(problemId)) {
+    if (
+      status === 'accepted' &&
+      !req.user.problemSolved.some((id) => id.toString() === problemId)
+    ) {
       req.user.problemSolved.push(problemId);
       await req.user.save();
     }
@@ -103,7 +118,7 @@ const submitCode = async (req, res) => {
       error: status !== 'accepted' ? errorMessage : null,
     });
   } catch (error) {
-    console.error(err);
+    console.error(error);
     return res.status(500).send('Internal Server Error');
   }
 };
@@ -180,7 +195,7 @@ const runCode = async (req, res) => {
       testCases: mappedTestCases, // individual values we are sending
     });
   } catch (error) {
-    console.error(err);
+    console.error(error);
     return res.status(500).send('Internal Server Error');
   }
 };

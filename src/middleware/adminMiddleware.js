@@ -35,7 +35,10 @@ const adminMiddleware = async (req, res, next) => {
     if (!user) {
       return res.status(401).send('User is not present.');
     }
-
+    // checking if the user is saved as adimin in the db or not , maybe the user has been demoted from admin to user
+    if (user.role !== 'admin') {
+      return res.status(403).send('Access denied.');
+    }
     req.user = user;
 
     next();

@@ -1,12 +1,12 @@
 const redis = require('redis');
 
 const redisClient = redis.createClient({
-    username: 'default',
-    password: 'nVQ1taKURykucikJlLWr7kX5JqKXQorr',
-    socket: {
-        host: 'sandy-belief-glove-68870.db.redis.io',
-        port: 14051,
-    },
+  username: 'default',
+  password: 'KxF4XxjPRIJad7yxydFbPLGC0TRdOqHC',
+  socket: {
+    host: 'basin-society-cocoa-67971.db.redis.io',
+    port: 13586,
+  },
 });
 
 module.exports = redisClient;

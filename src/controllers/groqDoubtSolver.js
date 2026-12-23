@@ -116,7 +116,7 @@ STRICT RULES:
     const stream = await groq.chat.completions.create(
       {
         model: 'openai/gpt-oss-20b',
-
+        reasoning_effort: 'low',
         messages: [
           {
             role: 'system',
@@ -125,7 +125,7 @@ STRICT RULES:
           ...recentMessages,
         ],
 
-        temperature: 0.3,
+        temperature: 0.5,
         max_completion_tokens: 700,
         stream: true,
       },

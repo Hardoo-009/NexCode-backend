@@ -1,5 +1,14 @@
 const axios = require('axios');
-const JUDGE0_URL = 'https://ce.judge0.com';
+
+const JUDGE0_URL = process.env.JUDGE0_URL || 'https://ce.judge0.com';
+
+const getJudge0Headers = () => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (process.env.JUDGE0_API_KEY) {
+    headers['X-Auth-Token'] = process.env.JUDGE0_API_KEY;
+  }
+  return headers;
+};
 
 const getLanguageById = (lang) => {
   const language = {
@@ -10,13 +19,30 @@ const getLanguageById = (lang) => {
   return language[lang.toLowerCase()];
 };
 
+const toBase64 = (value) => {
+  if (value === null || value === undefined) return value;
+  return Buffer.from(String(value), 'utf8').toString('base64');
+};
+
+const fromBase64 = (value) => {
+  if (!value) return value;
+  return Buffer.from(value, 'base64').toString('utf8');
+};
+
 const submitBatch = async (submissions) => {
+  const encodedSubmissions = submissions.map((sub) => ({
+    ...sub,
+    source_code: toBase64(sub.source_code),
+    stdin: toBase64(sub.stdin),
+    expected_output: toBase64(sub.expected_output),
+  }));
+
   const options = {
     method: 'POST',
     url: `${JUDGE0_URL}/submissions/batch`,
-    params: { base64_encoded: 'false' },
-    headers: { 'Content-Type': 'application/json' },
-    data: { submissions },
+    params: { base64_encoded: 'true' },
+    headers: getJudge0Headers(),
+    data: { submissions: encodedSubmissions },
   };
 
   try {
@@ -45,16 +71,17 @@ const submitBatch = async (submissions) => {
 const waiting = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const submitToken = async (resultTokens) => {
-  // coverting the array of tokens into a string with comma separated values
   const tokenString = resultTokens.join(',');
 
   const options = {
     method: 'GET',
     url: `${JUDGE0_URL}/submissions/batch`,
+    headers: getJudge0Headers(),
     params: {
       tokens: tokenString,
-      base64_encoded: 'false',
-      fields: 'stdout,stderr,status_id,status,compile_output,time,memory',
+      base64_encoded: 'true',
+      fields:
+        'stdout,stderr,status_id,status,compile_output,message,time,memory',
     },
   };
 
@@ -62,17 +89,20 @@ const submitToken = async (resultTokens) => {
   for (let i = 0; i < MAX_TRIES; i++) {
     try {
       const response = await axios.request(options);
-      const results = response.data.submissions; // gives us the array of results
+      const results = response.data.submissions;
 
-      // have to check the status code of the results returned , if more than 3 then ok , or else , try again to get the result
       const isFinished = results.every((r) => r.status_id > 2);
-      // if the result is more than 2 then return the value
       if (isFinished) {
-        return results;
+        return results.map((r) => ({
+          ...r,
+          stdout: fromBase64(r.stdout),
+          stderr: fromBase64(r.stderr),
+          compile_output: fromBase64(r.compile_output),
+          message: fromBase64(r.message),
+        }));
       }
-      // if not then wait for some time and again
+
       console.log('Still processing... waiting 1 second');
-      // we are waiting because the judge0 api takes some time to process the submissions and return the result , so we are waiting for 1 second before trying again
       await waiting(1000);
     } catch (error) {
       console.error(
@@ -94,4 +124,5 @@ const submitToken = async (resultTokens) => {
 
   throw new Error('Judge0 polling timed out after 15 attempts');
 };
+
 module.exports = { getLanguageById, submitBatch, submitToken };

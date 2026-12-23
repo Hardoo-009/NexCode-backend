@@ -92,7 +92,7 @@ const createProblem = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       message: 'Failed to create problem.',
-      error: err.message,
+      error: error.message,
     });
   }
 };
@@ -179,7 +179,7 @@ const updateProblem = async (req, res) => {
 
     res.status(200).send(newProblem);
   } catch (error) {
-    res.status(500).send('Error: ' + err.message);
+    res.status(500).send('Error: ' + error.message);
   }
 };
 
@@ -191,14 +191,51 @@ const deleteProblem = async (req, res) => {
       return res.status(400).send('Missing Id...');
     }
 
+    const problem = await Problem.findById(id);
+    if (!problem) {
+      return res.status(404).json({
+        success: false,
+        message: 'Problem not found',
+      });
+    }
+    //Delete all submissions associated with this problem
+    const deletedSubmissions = await Submission.deleteMany({
+      problemId: problem._id,
+    });
+
+    //Delete all video records associated with this problem
+    const deletedVideos = await SolutionVideo.deleteMany({
+      problemId: problem._id,
+    });
+
+    //Remove this problem ID from every user's solved list
+    const updatedUsers = await User.updateMany(
+      { problemSolved: problem._id },
+      {
+        $pull: {
+          problemSolved: problem._id,
+        },
+      },
+    );
     const deletedProblem = await Problem.findByIdAndDelete(id);
 
-    if (!deletedProblem) {
-      return res.status(404).send('Problem not Available...');
-    }
-    res.status(200).send('deletedProblem');
-  } catch (err) {
-    res.status(404).send('Error : ' + err);
+    return res.status(200).json({
+      success: true,
+      message: 'Problem and associated records deleted successfully',
+
+      deletedData: {
+        submissions: deletedSubmissions.deletedCount,
+        videos: deletedVideos.deletedCount,
+        usersUpdated: updatedUsers.modifiedCount,
+      },
+    });
+  } catch (error) {
+    console.error('Delete Problem Error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Internal Server Error',
+    });
   }
 };
 
@@ -232,7 +269,8 @@ const getProblemById = async (req, res) => {
 
     return res.status(200).send(responseProblem);
   } catch (error) {
-    res.status(404).send('Error : ' + err);
+    console.error(error);
+    res.status(404).send('Error : ' + error.message);
   }
 };
 

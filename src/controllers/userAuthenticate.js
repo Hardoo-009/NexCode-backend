@@ -114,19 +114,6 @@ const adminRegister = async (req, res) => {
     req.body.password = await bcrypt.hash(password, 10);
     // make the user in the database then make the jwt and send it via cookie
     const user = await User.create(req.body);
-    const token = jwt.sign(
-      { _id: user._id, emailId: emailId, role: user.role },
-      process.env.SECRET_KEY,
-      {
-        expiresIn: 60 * 60,
-      },
-    );
-    res.cookie('token', token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'None',
-      maxAge: 60 * 60 * 1000,
-    });
     return res.status(201).send('Admin registered successfully');
   } catch (error) {
     return res.status(400).send('Error Occured ' + error);
