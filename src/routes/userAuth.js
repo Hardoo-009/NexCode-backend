@@ -10,6 +10,12 @@ const {
   deleteProfile,
   checkAuth,
 } = require('../controllers/userAuthenticate');
+const {
+  getUserProfile,
+  getAvatarUploadSignature,
+  saveUserAvatar,
+  deleteUserAvatar,
+} = require('../controllers/userProfile');
 
 // normal registration -> role = user
 AuthRouter.post('/register', register);
@@ -20,5 +26,8 @@ AuthRouter.post('/admin/register', adminMiddleware, adminRegister);
 AuthRouter.delete('/delete', userMiddleware, deleteProfile);
 AuthRouter.get('/check', userMiddleware, checkAuth);
 // AuthRouter.get('/getProfile', getProfile);
-
+AuthRouter.get('/profile', userMiddleware, getUserProfile);
+AuthRouter.get('/avatar/signature', userMiddleware, getAvatarUploadSignature);
+AuthRouter.patch('/avatar', userMiddleware, saveUserAvatar);
+AuthRouter.delete('/avatar', userMiddleware, deleteUserAvatar);
 module.exports = AuthRouter;

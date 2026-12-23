@@ -49,6 +49,8 @@ submissionSchema.index({ userId: 1, problemId: 1 });
 // and 1 here means ascending order , and only userId can also be an index here , because it is given in the beginning , it sorts first userId and then pid
 // a B+ tree is maintained to make efficient queries
 // _id are already indexed , and then making a thing as unique also makes a indexing of it
+submissionSchema.index({ userId: 1, createdAt: -1 });
 
 const Submission = mongoose.model('submission', submissionSchema);
+
 module.exports = Submission;

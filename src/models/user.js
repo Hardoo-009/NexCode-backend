@@ -45,6 +45,14 @@ const UserSchema = new Schema(
       type: String,
       required: true,
     },
+    avatarUrl: {
+      type: String,
+      default: '',
+    },
+    avatarPublicId: {
+      type: String,
+      default: '',
+    },
   },
   { timestamps: true },
 );

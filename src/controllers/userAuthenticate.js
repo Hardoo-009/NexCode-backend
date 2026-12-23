@@ -4,15 +4,30 @@ const User = require('../models/user');
 const jwt = require('jsonwebtoken');
 const Submission = require('../models/submission');
 const redisClient = require('../config/redis');
+
+const buildUserReply = (user) => ({
+  _id: user._id,
+  firstName: user.firstName,
+  lastName: user.lastName || '',
+  emailId: user.emailId,
+  role: user.role,
+  avatarUrl: user.avatarUrl || '',
+});
+
 // register -> during the registration the user will get a jwt
 const register = async (req, res) => {
   try {
     validate(req.body);
     const { firstName, emailId, password } = req.body;
-    req.body.password = await bcrypt.hash(password, 10);
-    req.body.role = 'user';
+    const hashedPassword = await bcrypt.hash(password, 10);
     // make the user in the database then make the jwt and send it via cookie
-    const user = await User.create(req.body);
+    const user = await User.create({
+      firstName,
+      lastName: req.body.lastName,
+      emailId,
+      password: hashedPassword,
+      role: 'user',
+    });
     const token = jwt.sign(
       { _id: user._id, emailId: emailId, role: 'user' },
       process.env.SECRET_KEY,
@@ -26,12 +41,7 @@ const register = async (req, res) => {
       sameSite: 'None',
       maxAge: 60 * 60 * 1000,
     });
-    const reply = {
-      firstName: user.firstName,
-      emailId: user.emailId,
-      _id: user._id,
-      role: user.role,
-    };
+    const reply = buildUserReply(user);
     return res.status(201).json({
       user: reply,
       message: 'User registered successfully',
@@ -47,14 +57,15 @@ const login = async (req, res) => {
     if (!emailId) throw new Error('Invalid Credentials');
     if (!password) throw new Error('Invalid Credentials');
     // find the user if it exists
-    const user = await User.findOne({ emailId });
+    const normalizedEmail = String(emailId).trim().toLowerCase();
+    const user = await User.findOne({ emailId: normalizedEmail });
     if (!user) throw new Error('Invalid Credentials');
     //compared the password
     const match = await bcrypt.compare(password, user.password);
     if (!match) throw new Error('Invalid Credentials');
     // maybe the user is logging in with his created account so again make a jwt token and send it
     const token = jwt.sign(
-      { _id: user._id, emailId: emailId, role: user.role },
+      { _id: user._id, emailId: normalizedEmail, role: user.role },
       process.env.SECRET_KEY,
       {
         expiresIn: 60 * 60,
@@ -66,12 +77,7 @@ const login = async (req, res) => {
       sameSite: 'None',
       maxAge: 60 * 60 * 1000,
     });
-    const reply = {
-      firstName: user.firstName,
-      emailId: user.emailId,
-      _id: user._id,
-      role: user.role,
-    };
+    const reply = buildUserReply(user);
     return res.status(200).json({
       user: reply,
       message: 'User logged in successfully',
@@ -135,12 +141,7 @@ const deleteProfile = async (req, res) => {
 };
 
 const checkAuth = (req, res) => {
-  const reply = {
-    firstName: req.user.firstName,
-    emailId: req.user.emailId,
-    _id: req.user._id,
-    role: req.user.role,
-  };
+  const reply = buildUserReply(req.user);
   res.status(200).json({
     user: reply,
     message: 'Valid user',
