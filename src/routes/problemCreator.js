@@ -6,6 +6,7 @@ const {
   deleteProblem,
   getAllSolvedProblem,
   submittedproblem,
+  getProblemByIdForAdmin,
 } = require('../controllers/userProblems');
 
 const express = require('express');
@@ -16,6 +17,7 @@ const userMiddleware = require('../middleware/userMiddleware');
 problemRouter.post('/create', adminMiddleware, createProblem);
 problemRouter.put('/update/:id', adminMiddleware, updateProblem);
 problemRouter.delete('/delete/:id', adminMiddleware, deleteProblem);
+problemRouter.get('/admin/:id', adminMiddleware, getProblemByIdForAdmin);
 
 // these can be accessed by the user as well as the admin
 problemRouter.get('/problemById/:id', userMiddleware, getProblemById);

@@ -274,6 +274,26 @@ const getProblemById = async (req, res) => {
   }
 };
 
+const getProblemByIdForAdmin = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    if (!id) {
+      return res.status(400).json({ message: 'Missing problem id' });
+    }
+
+    const problem = await Problem.findById(id).lean();
+    if (!problem) {
+      return res.status(404).json({ message: 'Problem not found' });
+    }
+
+    return res.status(200).json(problem);
+  } catch (error) {
+    console.error('Admin Get Problem Error:', error);
+    return res.status(500).json({ message: 'Error: ' + error.message });
+  }
+};
+
 const getAllProblem = async (req, res) => {
   try {
     // lean is used to return a plain JavaScript object instead of a Mongoose document, which can improve performance and reduce memory usage when you don't need the full functionality of a Mongoose document.
@@ -340,4 +360,5 @@ module.exports = {
   getAllProblem,
   getAllSolvedProblem,
   submittedproblem,
+  getProblemByIdForAdmin,
 };
