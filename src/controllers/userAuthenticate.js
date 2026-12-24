@@ -23,6 +23,10 @@ const buildUserReply = (user) => ({
   linkedinUrl: user.linkedinUrl || '',
   role: user.role,
   avatarUrl: user.avatarUrl || '',
+  hasPassword: Boolean(user.password),
+  authProviders: Array.isArray(user.authProviders)
+    ? user.authProviders
+    : ['local'],
 });
 
 // register -> during the registration the user will get a jwt
@@ -71,6 +75,13 @@ const login = async (req, res) => {
     const normalizedEmail = String(emailId).trim().toLowerCase();
     const user = await User.findOne({ emailId: normalizedEmail });
     if (!user) throw new Error('Invalid Credentials');
+    if (!user.password) {
+      return res.status(400).json({
+        message:
+          'This account uses Google or GitHub sign-in. Please continue with your provider.',
+      });
+    }
+
     //compared the password
     const match = await bcrypt.compare(password, user.password);
     if (!match) throw new Error('Invalid Credentials');
@@ -141,21 +152,10 @@ const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({
-        message: 'Current password and new password are required.',
-      });
-    }
-
-    if (String(newPassword).length < 8) {
+    //Only validate newPassword up front (don't reject missing currentPassword yet!)
+    if (!newPassword || String(newPassword).length < 8) {
       return res.status(400).json({
         message: 'New password must be at least 8 characters long.',
-      });
-    }
-
-    if (currentPassword === newPassword) {
-      return res.status(400).json({
-        message: 'New password must be different from your current password.',
       });
     }
 
@@ -164,24 +164,43 @@ const changePassword = async (req, res) => {
       return res.status(404).json({ message: 'User not found.' });
     }
 
-    // Future-proof guard for Google/GitHub OAuth users who may not have a password yet
-    if (!user.password) {
-      return res.status(400).json({
-        message: 'Password login is not configured for this account.',
-      });
-    }
+    const isSettingFirstPassword = !user.password;
 
-    const isMatch = await bcrypt.compare(currentPassword, user.password);
-    if (!isMatch) {
-      return res
-        .status(400)
-        .json({ message: 'Current password is incorrect.' });
+    //Only verify currentPassword if this user ALREADY has a password
+    if (user.password) {
+      if (!currentPassword) {
+        return res.status(400).json({
+          message: 'Current password is required.',
+        });
+      }
+
+      if (currentPassword === newPassword) {
+        return res.status(400).json({
+          message: 'New password must be different from your current password.',
+        });
+      }
+
+      const isMatch = await bcrypt.compare(currentPassword, user.password);
+      if (!isMatch) {
+        return res
+          .status(400)
+          .json({ message: 'Current password is incorrect.' });
+      }
     }
+    //If user.password is empty (Google/GitHub user), we skip straight to here!
 
     user.password = await bcrypt.hash(newPassword, 10);
+
+    //Record that this account now also supports 'local' (email + password) login
+    if (!Array.isArray(user.authProviders)) {
+      user.authProviders = ['local'];
+    } else if (!user.authProviders.includes('local')) {
+      user.authProviders.push('local');
+    }
+
     await user.save();
 
-    // Block the old JWT in Redis so it cannot be reused
+    //Redis old-token block + fresh JWT cookie
     const oldToken = req.cookies?.token;
     if (oldToken) {
       const payload = jwt.decode(oldToken);
@@ -191,7 +210,6 @@ const changePassword = async (req, res) => {
       }
     }
 
-    // Issue a fresh JWT cookie so the user stays logged in seamlessly
     const freshToken = jwt.sign(
       { _id: user._id, emailId: user.emailId, role: user.role },
       process.env.SECRET_KEY,
@@ -206,7 +224,11 @@ const changePassword = async (req, res) => {
     });
 
     return res.status(200).json({
-      message: 'Password updated successfully.',
+      message: isSettingFirstPassword
+        ? 'Password set successfully.'
+        : 'Password updated successfully.',
+      hasPassword: true,
+      authProviders: user.authProviders,
     });
   } catch (error) {
     console.error('Change Password Error:', error);

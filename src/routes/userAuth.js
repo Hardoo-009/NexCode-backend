@@ -18,6 +18,18 @@ const {
   deleteUserAvatar,
   updateUserProfile,
 } = require('../controllers/userProfile');
+const {
+  googleAuthStart,
+  googleAuthCallback,
+  githubAuthStart,
+  githubAuthCallback,
+} = require('../controllers/oauthController');
+
+// OAuth routes
+AuthRouter.get('/auth/google', googleAuthStart);
+AuthRouter.get('/auth/google/callback', googleAuthCallback);
+AuthRouter.get('/auth/github', githubAuthStart);
+AuthRouter.get('/auth/github/callback', githubAuthCallback);
 
 // normal registration -> role = user
 AuthRouter.post('/register', register);

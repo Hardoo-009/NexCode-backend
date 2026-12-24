@@ -44,7 +44,22 @@ const UserSchema = new Schema(
     },
     password: {
       type: String,
-      required: true,
+      required: false,
+    },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    githubId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    authProviders: {
+      type: [String],
+      enum: ['local', 'google', 'github'],
+      default: ['local'],
     },
     avatarUrl: {
       type: String,
