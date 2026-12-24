@@ -9,12 +9,14 @@ const {
   adminRegister,
   deleteProfile,
   checkAuth,
+  changePassword,
 } = require('../controllers/userAuthenticate');
 const {
   getUserProfile,
   getAvatarUploadSignature,
   saveUserAvatar,
   deleteUserAvatar,
+  updateUserProfile,
 } = require('../controllers/userProfile');
 
 // normal registration -> role = user
@@ -31,3 +33,5 @@ AuthRouter.get('/avatar/signature', userMiddleware, getAvatarUploadSignature);
 AuthRouter.patch('/avatar', userMiddleware, saveUserAvatar);
 AuthRouter.delete('/avatar', userMiddleware, deleteUserAvatar);
 module.exports = AuthRouter;
+AuthRouter.patch('/profile', userMiddleware, updateUserProfile);
+AuthRouter.patch('/password', userMiddleware, changePassword);

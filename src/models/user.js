@@ -12,8 +12,9 @@ const UserSchema = new Schema(
     lastName: {
       type: String,
       required: false,
-      minLength: 3,
-      maxLength: 20,
+      trim: true,
+      maxLength: 30,
+      default: '',
     },
     emailId: {
       type: String,
@@ -51,6 +52,22 @@ const UserSchema = new Schema(
     },
     avatarPublicId: {
       type: String,
+      default: '',
+    },
+    bio: {
+      type: String,
+      trim: true,
+      maxLength: 160,
+      default: '',
+    },
+    githubUrl: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    linkedinUrl: {
+      type: String,
+      trim: true,
       default: '',
     },
   },

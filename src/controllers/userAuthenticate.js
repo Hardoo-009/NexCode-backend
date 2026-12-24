@@ -4,12 +4,23 @@ const User = require('../models/user');
 const jwt = require('jsonwebtoken');
 const Submission = require('../models/submission');
 const redisClient = require('../config/redis');
+const cloudinary = require('cloudinary').v2;
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 const buildUserReply = (user) => ({
   _id: user._id,
   firstName: user.firstName,
   lastName: user.lastName || '',
   emailId: user.emailId,
+  age: user.age ?? null,
+  bio: user.bio || '',
+  githubUrl: user.githubUrl || '',
+  linkedinUrl: user.linkedinUrl || '',
   role: user.role,
   avatarUrl: user.avatarUrl || '',
 });
@@ -126,17 +137,139 @@ const adminRegister = async (req, res) => {
   }
 };
 
+const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        message: 'Current password and new password are required.',
+      });
+    }
+
+    if (String(newPassword).length < 8) {
+      return res.status(400).json({
+        message: 'New password must be at least 8 characters long.',
+      });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        message: 'New password must be different from your current password.',
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    // Future-proof guard for Google/GitHub OAuth users who may not have a password yet
+    if (!user.password) {
+      return res.status(400).json({
+        message: 'Password login is not configured for this account.',
+      });
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) {
+      return res
+        .status(400)
+        .json({ message: 'Current password is incorrect.' });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 10);
+    await user.save();
+
+    // Block the old JWT in Redis so it cannot be reused
+    const oldToken = req.cookies?.token;
+    if (oldToken) {
+      const payload = jwt.decode(oldToken);
+      if (payload?.exp) {
+        await redisClient.set(`token:${oldToken}`, 'blocked');
+        await redisClient.expireAt(`token:${oldToken}`, payload.exp);
+      }
+    }
+
+    // Issue a fresh JWT cookie so the user stays logged in seamlessly
+    const freshToken = jwt.sign(
+      { _id: user._id, emailId: user.emailId, role: user.role },
+      process.env.SECRET_KEY,
+      { expiresIn: 60 * 60 },
+    );
+
+    res.cookie('token', freshToken, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+      maxAge: 60 * 60 * 1000,
+    });
+
+    return res.status(200).json({
+      message: 'Password updated successfully.',
+    });
+  } catch (error) {
+    console.error('Change Password Error:', error);
+    return res.status(500).json({ message: 'Failed to update password.' });
+  }
+};
+
 const deleteProfile = async (req, res) => {
   try {
     const userId = req.user._id;
-    // first delete the user profile from the user schema
-    await User.findByIdAndDelete(userId);
-    // now delete the submission he has done , all this submissions
-    await Submission.deleteMany({ userId });
+    const { password } = req.body || {};
 
-    res.status(200).send('Deleted Successfully....');
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+
+    // Verify password before permanently deleting the account
+    if (user.password) {
+      if (!password) {
+        return res.status(400).json({
+          message: 'Please enter your password to confirm account deletion.',
+        });
+      }
+      const isMatch = await bcrypt.compare(password, user.password);
+      if (!isMatch) {
+        return res.status(400).json({ message: 'Incorrect password.' });
+      }
+    }
+
+    // Clean up profile photo from Cloudinary if one exists
+    if (user.avatarPublicId) {
+      try {
+        await cloudinary.uploader.destroy(user.avatarPublicId);
+      } catch (cloudErr) {
+        console.error('Cloudinary avatar cleanup failed:', cloudErr);
+      }
+    }
+
+    // Delete user's submissions and user document
+    await Submission.deleteMany({ userId });
+    await User.findByIdAndDelete(userId);
+
+    // Invalidate current JWT in Redis and clear browser cookie
+    const token = req.cookies?.token;
+    if (token) {
+      const payload = jwt.decode(token);
+      if (payload?.exp) {
+        await redisClient.set(`token:${token}`, 'blocked');
+        await redisClient.expireAt(`token:${token}`, payload.exp);
+      }
+    }
+
+    res.clearCookie('token', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+    });
+
+    return res.status(200).json({ message: 'Account deleted successfully.' });
   } catch (err) {
-    return res.status(500).send('Internal Server Error...');
+    console.error('Delete Account Error:', err);
+    return res.status(500).json({ message: 'Internal Server Error.' });
   }
 };
 
@@ -154,4 +287,5 @@ module.exports = {
   adminRegister,
   deleteProfile,
   checkAuth,
+  changePassword,
 };

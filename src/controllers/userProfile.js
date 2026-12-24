@@ -35,7 +35,7 @@ const getUserProfile = async (req, res) => {
     const [user, allProblems, allSubmissions] = await Promise.all([
       User.findById(userId)
         .select(
-          'firstName lastName emailId role avatarUrl problemSolved createdAt',
+          'firstName lastName emailId age bio githubUrl linkedinUrl role avatarUrl problemSolved createdAt',
         )
         .populate({
           path: 'problemSolved',
@@ -219,6 +219,10 @@ const getUserProfile = async (req, res) => {
         firstName: user.firstName,
         lastName: user.lastName || '',
         emailId: user.emailId,
+        age: user.age ?? null,
+        bio: user.bio || '',
+        githubUrl: user.githubUrl || '',
+        linkedinUrl: user.linkedinUrl || '',
         role: user.role,
         avatarUrl: user.avatarUrl || '',
         createdAt: user.createdAt,
@@ -351,9 +355,119 @@ const deleteUserAvatar = async (req, res) => {
   }
 };
 
+const isValidHttpUrl = (value) => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
+const updateUserProfile = async (req, res) => {
+  try {
+    const { firstName, lastName, age, bio, githubUrl, linkedinUrl } = req.body;
+
+    const cleanFirstName = String(firstName || '').trim();
+    if (cleanFirstName.length < 3 || cleanFirstName.length > 30) {
+      return res.status(400).json({
+        message: 'First name must be between 3 and 30 characters.',
+      });
+    }
+
+    const cleanLastName = String(lastName ?? '').trim();
+    if (cleanLastName.length > 30) {
+      return res.status(400).json({
+        message: 'Last name cannot exceed 30 characters.',
+      });
+    }
+
+    const cleanBio = String(bio ?? '').trim();
+    if (cleanBio.length > 160) {
+      return res.status(400).json({
+        message: 'Bio cannot exceed 160 characters.',
+      });
+    }
+
+    const cleanGithub = String(githubUrl ?? '').trim();
+    if (cleanGithub && !isValidHttpUrl(cleanGithub)) {
+      return res.status(400).json({
+        message: 'GitHub URL must start with https:// or http://',
+      });
+    }
+
+    const cleanLinkedin = String(linkedinUrl ?? '').trim();
+    if (cleanLinkedin && !isValidHttpUrl(cleanLinkedin)) {
+      return res.status(400).json({
+        message: 'LinkedIn URL must start with https:// or http://',
+      });
+    }
+
+    const setFields = {
+      firstName: cleanFirstName,
+      lastName: cleanLastName,
+      bio: cleanBio,
+      githubUrl: cleanGithub,
+      linkedinUrl: cleanLinkedin,
+    };
+    const unsetFields = {};
+
+    if (age === '' || age === null || age === undefined) {
+      unsetFields.age = 1;
+    } else {
+      const parsedAge = Number(age);
+      if (!Number.isInteger(parsedAge) || parsedAge < 6 || parsedAge > 80) {
+        return res.status(400).json({
+          message: 'Age must be a whole number between 6 and 80.',
+        });
+      }
+      setFields.age = parsedAge;
+    }
+
+    const updateQuery =
+      Object.keys(unsetFields).length > 0
+        ? { $set: setFields, $unset: unsetFields }
+        : { $set: setFields };
+
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      updateQuery,
+      { returnDocument: 'after', runValidators: true },
+    )
+      .select(
+        '_id firstName lastName emailId age bio githubUrl linkedinUrl role avatarUrl',
+      )
+      .lean();
+
+    if (!updatedUser) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    return res.status(200).json({
+      message: 'Profile updated successfully',
+      user: {
+        _id: updatedUser._id,
+        firstName: updatedUser.firstName,
+        lastName: updatedUser.lastName || '',
+        emailId: updatedUser.emailId,
+        age: updatedUser.age ?? null,
+        bio: updatedUser.bio || '',
+        githubUrl: updatedUser.githubUrl || '',
+        linkedinUrl: updatedUser.linkedinUrl || '',
+        role: updatedUser.role,
+        avatarUrl: updatedUser.avatarUrl || '',
+      },
+    });
+  } catch (error) {
+    console.error('Update Profile Error:', error);
+    return res.status(500).json({ message: 'Failed to update profile' });
+  }
+};
+
 module.exports = {
   getUserProfile,
   getAvatarUploadSignature,
   saveUserAvatar,
   deleteUserAvatar,
+  updateUserProfile,
 };
